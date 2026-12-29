@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.3] - 2026-12-29
+
+### Added
+
+- Pin-level verification suite with seeded vectors, scoreboard, black-box assertions, and checker fault injection.
+- Questa regression, traceability checks, coverage counters, and generated sign-off report.
+
+### Fixed
+
+- Questa library and initialization file paths when launched from Windows Python.
+
 ## [0.1.2] - 2026-12-29
 
 ### Added

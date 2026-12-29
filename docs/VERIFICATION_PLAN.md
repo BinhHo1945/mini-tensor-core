@@ -43,10 +43,11 @@ The keywords **shall**, **shall not**, **should**, and **may** have the meanings
 |---|---|
 | Questa | `vsim -version` identifies Questa Altera Starter FPGA Edition 2025.2. Compile and execute SVA on this edition. |
 | Python | MSYS2 UCRT64 Python imports pytest 9.2.0 and NumPy 2.5.5. |
-| Make and Verilator | GNU Make 4.4.1 and Verilator 5.054 report their versions. Verilator has not yet compiled the DUT. |
-| RTL file list | `rtl/rtl.f` is absent in the initial local checkout. Real-DUT compilation, RTL lint, simulation, and code coverage require this input. |
-| SVA features | Use explicit module instances and assertion antecedent counters. Qualify sequences, delays, sampled-value functions, and action blocks with the first full compile and checker self-test. |
-| Coverage tools | Attempt Questa compile and simulation coverage. If unavailable, attempt Verilator coverage through the same RTL file list. Record tool outcomes and summary percentages here and in the report. |
+| Make and Verilator | GNU Make 4.4.1 runs the regression. Verilator 5.054 passed `-Wall` lint and a coverage instrumentation compile through the RTL file list. |
+| RTL file list | The full Questa build and regression used `rtl/rtl.f`. |
+| SVA features | Explicit module instances, sequences, delays, and action blocks worked in Questa 2025.2. All 17 assertion faults and four scoreboard faults were detected in selfcheck. |
+| DV lint | Questa 2025.2 `vlog -sv -lint` compiled the RTL, testbench, and SVA with zero errors and zero warnings. |
+| Coverage tools | Questa 2025.2 accepted `+cover=bcesft` and `-coverage`. The T01 coverage probe produced 60.96% aggregate code coverage scoped to `/tb_top/dut` and its descendants. Full-regression code coverage closure is unmeasured. |
 | Workspace | Run GNU Make from the MSYS2 UCRT64 environment with its Python and the installed Questa tools on PATH. Keep generated vectors, logs, work libraries, and waveforms under `sim_out/`. |
 
 ## 3. Traceability matrix
@@ -259,4 +260,4 @@ With a 2 ns monitor offset, the completion observation occurs at 457 ns and stil
 | §8, §9 CON-001, CON-003, CON-005 | Internal arithmetic states, synthesizability, forbidden internal constructs, and internal register resets are not directly observable. | Check external discriminators and tool diagnostics. Record remaining structural evidence as RTL-side scope. |
 | §6.2 TIM-007, §7 RST-003–004 | No direct A/B read port exists. An inadvertently overwritten value may be numerically masked. | Reuse operands with discriminating partner patterns and check all results after busy writes and idle reset. |
 | §5.2–5.3 | Special values or a second rounding may mask a first-half difference. | Use directed neutral halves and choose downstream products that expose the intermediate value when practical. |
-| Environment | The RTL file list and an authenticated remote are external dependencies. | Use local spec and Python evidence while available. Record the build and sign-off status when RTL is available. |
+| Environment | Questa and Verilator runs require the real RTL file list and the qualified tools. | Record blocked runs and available local evidence when a dependency is unavailable. |
