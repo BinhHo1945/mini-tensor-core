@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2] - 2026-12-29
+
+### Added
+
+- Synthesizable RTL of `mma_top` (MMA-SPEC 1.0): warp register file, sequencer, eight fused dot-add units for FP16 and BF16 operands with FP32 accumulation, and FP32 rounding with special values and subnormals.
+- `rtl/rtl.f` file list and `rtl/Makefile` targets for Verilator lint and Questa compile.
+
 ## [0.1.1] - 2026-12-29
 
 ### Added
