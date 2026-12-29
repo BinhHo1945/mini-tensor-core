@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1] - 2026-12-29
+
+### Added
+
+- Exact FP16 and BF16 MMA reference model with Appendix A, encoding, lane mapping, and rational arithmetic tests.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added
