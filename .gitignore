@@ -1,0 +1,16 @@
+CLAUDE.md
+AGENTS.md
+report.md
+bug_reports/
+rtl_tests/
+sim_out/
+dv/results/*
+!dv/results/summary.md
+work/
+obj_dir/
+transcript
+*.wlf
+*.vcd
+*.log
+__pycache__/
+.pytest_cache/
