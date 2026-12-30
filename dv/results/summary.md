@@ -1,8 +1,8 @@
 # MMA DV sign-off
 
-Mandatory functional coverage is 6725/6725.
+Mandatory functional coverage is 6769/6769.
 
-Generated stimulus has witnesses for 6725/6725 mandatory bins. These witnesses require passing DUT checks.
+Generated stimulus has witnesses for 6769/6769 mandatory bins. These witnesses require passing DUT checks.
 
 ## Regression
 
@@ -52,29 +52,30 @@ Generated stimulus has witnesses for 6725/6725 mandatory bins. These witnesses r
 
 | ID | Antecedents | Passes | Failures | Canceled | Status |
 |---|---:|---:|---:|---:|---|
-| A01 | 17515 | 16935 | 0 | 580 | Exercised |
-| A02 | 16935 | 16935 | 0 | 0 | Exercised |
-| A03 | 16935 | 16935 | 0 | 0 | Exercised |
-| A04 | 1809 | 1809 | 0 | 0 | Exercised |
-| A05 | 806127 | 806127 | 0 | 0 | Exercised |
-| A06 | 12 | 12 | 0 | 0 | Exercised |
-| A07 | 49485 | 49485 | 0 | 0 | Exercised |
-| A08 | 94060 | 94060 | 0 | 0 | Exercised |
-| A09 | 89077 | 89077 | 0 | 0 | Exercised |
-| A10 | 2383 | 2383 | 0 | 0 | Exercised |
+| A01 | 17581 | 16991 | 0 | 590 | Exercised |
+| A02 | 16991 | 16991 | 0 | 0 | Exercised |
+| A03 | 16991 | 16991 | 0 | 0 | Exercised |
+| A04 | 1829 | 1829 | 0 | 0 | Exercised |
+| A05 | 810511 | 810511 | 0 | 0 | Exercised |
+| A06 | 18 | 18 | 0 | 0 | Exercised |
+| A07 | 49569 | 49569 | 0 | 0 | Exercised |
+| A08 | 94082 | 94082 | 0 | 0 | Exercised |
+| A09 | 90677 | 90677 | 0 | 0 | Exercised |
+| A10 | 2484 | 2484 | 0 | 0 | Exercised |
 | A11 | 4 | 4 | 0 | 0 | Exercised |
-| A12 | 2379 | 2379 | 0 | 0 | Exercised |
-| A13 | 1809 | 1809 | 0 | 0 | Exercised |
+| A12 | 2470 | 2470 | 0 | 0 | Exercised |
+| A13 | 1829 | 1829 | 0 | 0 | Exercised |
 | A14 | 20400 | 20400 | 0 | 0 | Exercised |
-| A15 | 640 | 640 | 0 | 0 | Exercised |
-| A16 | 1809 | 1809 | 0 | 0 | Exercised |
-| A17 | 806127 | 806127 | 0 | 0 | Exercised |
+| A15 | 620 | 620 | 0 | 0 | Exercised |
+| A16 | 1829 | 1829 | 0 | 0 | Exercised |
+| A17 | 810511 | 810511 | 0 | 0 | Exercised |
 
 ## Functional coverage
 
 | Group | Covered | Required |
 |---|---:|---:|
 | accumulate | 1 | 1 |
+| accumulator_width | 8 | 8 |
 | address | 16 | 16 |
 | alignment | 186 | 186 |
 | appendix | 10 | 10 |
@@ -84,15 +85,18 @@ Generated stimulus has witnesses for 6725/6725 mandatory bins. These witnesses r
 | busy_write | 560 | 560 |
 | chain | 1 | 1 |
 | collision | 2 | 2 |
+| done_ab_checked | 6 | 6 |
 | done_read | 4 | 4 |
 | done_start | 1 | 1 |
 | encoding | 4 | 4 |
 | exponent_source | 4 | 4 |
 | format_transition | 4 | 4 |
 | half_position | 4096 | 4096 |
+| held_intermediate_read | 2 | 2 |
 | held_start | 1 | 1 |
 | idle | 1 | 1 |
 | ignored_address | 6 | 6 |
+| ignored_idle_phase | 18 | 18 |
 | isolated_fda | 2 | 2 |
 | latency | 1 | 1 |
 | layout | 1024 | 1024 |
@@ -103,6 +107,7 @@ Generated stimulus has witnesses for 6725/6725 mandatory bins. These witnesses r
 | read_latency | 1 | 1 |
 | read_suppression | 4 | 4 |
 | reload | 1 | 1 |
+| reset_done_boundary | 1 | 1 |
 | reset_offset | 35 | 35 |
 | reset_phase | 2 | 2 |
 | reset_release_start | 1 | 1 |
@@ -110,9 +115,12 @@ Generated stimulus has witnesses for 6725/6725 mandatory bins. These witnesses r
 | reset_write_guard | 1 | 1 |
 | reuse_ab | 1 | 1 |
 | rounding | 24 | 24 |
+| soak_idle_write | 1 | 1 |
+| start_read_write_collision | 4 | 4 |
 | sticky_sign | 4 | 4 |
 | subnormal_round | 6 | 6 |
 | sum_class | 4 | 4 |
+| unrenormalized_product | 4 | 4 |
 | write_phase | 40 | 40 |
 | write_start | 10 | 10 |
 
@@ -125,7 +133,18 @@ Every uncovered entry lacks a passing observation. Exclusions are in the verific
 
 ## RTL code coverage and known limitations
 
-- See simulator and Verilator coverage logs when available.
+Questa merged 39 passing UCDB files scoped to `/tb_top/dut`.
+
+| Metric | Coverage |
+|---|---:|
+| Aggregate | 99.82% |
+| Statements | 99.72% |
+| Branches | 99.60% |
+| Conditions | 100.00% |
+| Expressions | 100.00% |
+| FSM | 100.00% |
+| Toggles | 99.47% |
+
 - Internal arithmetic bins describe golden predictions. RTL checks use visible results.
 - See the plan for structural sign-off limitations and the reset/completion boundary.
 

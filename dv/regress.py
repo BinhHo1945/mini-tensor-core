@@ -1,7 +1,7 @@
 """Purpose: Compile, run, check, and summarize the MMA DV suite.
 
 Parameters: Action and options are set by dv/Makefile. QUESTA, VLOG, VLIB,
-VMAP and VERILATOR may select installed executables.
+VMAP and VCOVER may select installed executables.
 
 Operation: Run simulator commands below sim_out. Keep artifacts per test and
 seed. Classify output with testbench markers and the process return code.
@@ -25,6 +25,7 @@ DV = ROOT / "dv"
 OUT = ROOT / "sim_out"
 RESULT = DV / "results" / "summary.md"
 RTL = ROOT / "rtl" / "rtl.f"
+COVERAGE_REPORT = OUT / "rtl_code_coverage.json"
 CHECKER_CASE = {6: "T08", 7: "T07", 8: "T07", 14: "T10", 15: "T10"}
 
 
@@ -101,9 +102,15 @@ def build(dv_only=False, code_coverage=False):
         sources.append("+cover=bcesft")
     if not dv_only:
         sources.extend(["-f", "../rtl/rtl.f"])
-    sources.extend(["../dv/mma_sva.sv", "../dv/tb_top.sv"])
+    dv_sources = ["../dv/mma_sva.sv", "../dv/tb_top.sv"]
+    if not code_coverage:
+        sources.extend(dv_sources)
     status, log = command(sources, OUT, OUT / ("vlog_dv.log" if dv_only else "vlog.log"))
     print(log)
+    if code_coverage and not status and not re.search(r"^\*\* Warning:", log, re.M):
+        # Instrument only RTL so checker and testbench code cannot enter the totals.
+        status, log = command(sources[:3] + dv_sources, OUT, OUT / "vlog_coverage_dv.log")
+        print(log)
     return not status and not re.search(r"^\*\* Warning:", log, re.M)
 
 
@@ -117,20 +124,24 @@ def assertion_counts(file):
 
 # Simulate the actual RTL, require a complete marker, and optionally replay waves.
 def simulate(test, seed, wave=False, fault=0, code_coverage=False, verbose=False):
-    group = "selfcheck" if fault else "code_coverage" if code_coverage else "runs"
+    group = "selfcheck" if fault else "runs"
     directory = OUT / group / (f"{test}_{seed}_{fault}" if fault else f"{test}_{seed}")
     generate(test, seed, directory)
     script = "onbreak {quit -f}; run -all; quit -f"
     args = [tool("QUESTA", "vsim"), "-c", "-ini", (OUT / "modelsim.ini").as_posix()]
-    if code_coverage:
-        args += ["-coverage"]
-        script = "coverage save -onexit code.ucdb; " + script
     args += ["work.tb_top", f"+TEST={test}", f"+SEED={seed}", f"+FAULT={fault}", "-do", script]
     if wave:
         args.append("+WAVE")
     if verbose:
         args.append("+VERBOSE")
-    status, log = command(args, directory, directory / "sim.log", timeout=300)
+    database = directory / "code.ucdb"
+    database.unlink(missing_ok=True)
+    run_args = args.copy()
+    if code_coverage:
+        run_args.insert(4, "-coverage")
+        script_index = run_args.index("-do") + 1
+        run_args[script_index] = f"coverage save -onexit -testname {test}_seed_{seed} code.ucdb; " + script
+    status, log = command(run_args, directory, directory / "sim.log", timeout=420 if code_coverage else 300)
     passed = (status == 0 and "ALL TESTS PASSED" in log
               and not any(marker in log for marker in ("TEST FINISHED WITH", "TIMEOUT", "** Error:")))
     if not passed and not wave:
@@ -166,7 +177,10 @@ def traceability():
 def mandatory_bins():
     bins = {"idle", "done_start", "held_start", "accumulate", "reuse_ab", "chain", "reload",
             "reset_retention", "reset_release_start", "reset_write_guard", "read_latency/1", "latency/36",
-            "collision/same", "collision/different"}
+            "collision/same", "collision/different", "reset_done_boundary", "soak_idle_write"}
+    bins.update(f"done_ab_checked/{addr}" for addr in range(6))
+    bins.update(f"start_read_write_collision/{addr}" for addr in range(6, 10))
+    bins.update(f"held_intermediate_read/{addr}" for addr in (0, 1))
     bins.update(f"read_suppression/{key}" for key in ("no_request", "response_reset", "request_reset", "busy"))
     bins.update(f"reset_phase/{phase}" for phase in ("idle", "busy"))
     bins.update(f"appendix/{case}" for case in ("A.1", "A.2", "A.3", "A.4", "A.5", "A.6", "A.7+", "A.7-", "A.8", "A.9"))
@@ -177,6 +191,7 @@ def mandatory_bins():
         bins.add(f"address/{addr}")
         if addr >= 10:
             bins.add(f"ignored_address/{addr}")
+            bins.update(f"ignored_idle_phase/{phase}/{addr}" for phase in ("start", "done", "done_start"))
         else:
             bins.update(f"write_phase/{phase}/{addr}" for phase in ("idle", "start", "done", "done_start"))
             bins.add(f"write_start/{addr}")
@@ -195,6 +210,8 @@ def mandatory_bins():
                 bins.update(f"half_position/{fmt}/{row}/{col}/{half}/{slot}" for half in range(2) for slot in range(8))
         for half in range(2):
             bins.add(f"isolated_fda/{half}")
+            bins.add(f"unrenormalized_product/{fmt}/{half}")
+            bins.update(f"accumulator_width/{fmt}/{half}/{negative}" for negative in range(2))
         bins.update(f"sum_class/{fmt}/0/{sticky}" for sticky in range(2))
         bins.update(f"sticky_sign/{fmt}/{opposite}" for opposite in range(2))
         for kind, max_gap, first_loss in (("c", 25, 2), ("product", 26, 5 if fmt == 0 else 11)):
@@ -294,10 +311,16 @@ def report(seeds):
     lines += ["", "Every uncovered entry lacks a passing observation. Exclusions are in the verification plan.",
               "", "<details><summary>Uncovered mandatory bins</summary>", ""]
     lines.extend(f"- `{key}`" for key in sorted(holes))
-    lines += ["", "</details>", "", "## RTL code coverage and known limitations", "",
-              f"- No code coverage. {absent}." if not RTL.is_file()
-              else "- See simulator and Verilator coverage logs when available.",
-              "- Internal arithmetic bins describe golden predictions. RTL checks use visible results.",
+    lines += ["", "</details>", "", "## RTL code coverage and known limitations", ""]
+    if COVERAGE_REPORT.is_file():
+        code = json.loads(COVERAGE_REPORT.read_text(encoding="utf-8"))
+        lines += [f"Questa merged {code['runs']} passing UCDB files scoped to `/tb_top/dut`.",
+                  "", "| Metric | Coverage |", "|---|---:|"]
+        lines += [f"| {metric} | {value} |" for metric, value in code["metrics"].items()]
+        lines.append("")
+    else:
+        lines.append(f"- No merged RTL coverage summary available. {absent}.")
+    lines += ["- Internal arithmetic bins describe golden predictions. RTL checks use visible results.",
               "- See the plan for structural sign-off limitations and the reset/completion boundary.", "",
               "## Bugs", ""]
     reports = sorted((ROOT / "bug_reports").glob("BUG-*.md"))
@@ -311,14 +334,25 @@ def report(seeds):
 
 
 # Run all test seeds and retain each failure while continuing the regression.
-def regression(seeds, wave, verbose):
-    if not build():
+def regression(seeds, wave, verbose, code=False):
+    COVERAGE_REPORT.unlink(missing_ok=True)
+    if not build(code_coverage=code):
         return False
     outcomes = []
+    databases = []
     for test in TESTS:
         for seed in range(1, (seeds if test in RANDOM_TESTS else 1) + 1):
-            outcomes.append(simulate(test, seed, wave=wave, verbose=verbose))
-    return all(outcomes)
+            passed = simulate(test, seed, wave=wave, verbose=verbose, code_coverage=code)
+            outcomes.append(passed)
+            database = OUT / "runs" / f"{test}_{seed}" / "code.ucdb"
+            if code and passed and database.is_file():
+                databases.append(database)
+    if not code:
+        return all(outcomes)
+    if len(databases) != len(outcomes):
+        print(f"[FAIL] Full RTL coverage requires {len(outcomes)} passing databases. Found {len(databases)}.")
+        return False
+    return merge_code_coverage(databases)
 
 
 # Verify the scoreboard and each assertion independently on corrupted signals.
@@ -330,26 +364,33 @@ def selfcheck():
     return all(outcomes)
 
 
-# Probe both licensed Questa coverage and the independent RTL lint entry point.
-def code_coverage():
-    if not RTL.is_file():
-        print("[FAIL] No code coverage without rtl/rtl.f.")
-        return False
-    if build(code_coverage=True) and simulate("T01", 1, code_coverage=True):
-        database = OUT / "code_coverage" / "T01_1" / "code.ucdb"
-        if database.is_file():
-            status, output = command([tool("VCOVER", "vcover"), "report", "-summary", str(database)],
-                                     OUT, OUT / "questa_code_summary.log")
-            print(output)
-            if status == 0:
-                return True
+# Merge only the databases produced by the current successful regression.
+def merge_code_coverage(databases):
+    vcover = tool("VCOVER", "vcover")
+    merged = OUT / "rtl_regression.ucdb"
+    merged.unlink(missing_ok=True)
     status, output = command(
-        [tool("VERILATOR", "verilator"), "--lint-only", "--coverage", "-Wall", "--top-module", "mma_top",
-         "-f", "../rtl/rtl.f"], OUT, OUT / "verilator_coverage.log"
+        [vcover, "merge", merged.name, *(db.relative_to(OUT).as_posix() for db in databases)],
+        OUT, OUT / "vcover_merge.log", timeout=180
     )
-    print(output)
-    print("[INFO] Verilator coverage instrumentation checked. A simulation is required for percentages.")
-    return status == 0
+    if status or re.search(r"Errors:\s*[1-9]", output) or not merged.is_file():
+        print(output)
+        return False
+    metrics = {}
+    for metric, code in (("Aggregate", ""), ("Statements", "s"), ("Branches", "b"),
+                         ("Conditions", "c"), ("Expressions", "e"), ("FSM", "f"), ("Toggles", "t")):
+        args = [vcover, "report", "-summary", "-instance=/tb_top/dut."]
+        if code:
+            args.extend(["-code", code])
+        status, output = command(args + [merged.name], OUT, OUT / f"vcover_{metric.lower()}.log")
+        match = re.search(r"Total coverage \(filtered view\):\s*([\d.]+%)", output)
+        if status or re.search(r"Errors:\s*[1-9]", output) or not match:
+            print(f"[FAIL] RTL coverage summary for {metric}\n{output}")
+            return False
+        metrics[metric] = match[1]
+    COVERAGE_REPORT.write_text(json.dumps({"runs": len(databases), "metrics": metrics}), encoding="utf-8")
+    print(f"[PASS] Merged {len(databases)} RTL code-coverage databases: {metrics}")
+    return True
 
 
 # Provide a stable CLI for Make and local debugging.
@@ -401,7 +442,9 @@ def main():
     if action == "selfcheck":
         return selfcheck()
     if action == "code-coverage":
-        return code_coverage()
+        measured = regression(args.seeds, args.wave, args.verbose, code=True)
+        report(args.seeds)
+        return measured
     if action == "clean":
         for name in ("runs", "selfcheck", "golden", "work"):
             path = OUT / name
@@ -410,9 +453,8 @@ def main():
         return True
     outcomes = [command([sys.executable, str(DV / "regress.py"), "golden"], OUT,
                         OUT / "golden.log", timeout=300)[0] == 0,
-                build(dv_only=True), selfcheck(), regression(args.seeds, args.wave, args.verbose),
+                build(dv_only=True), selfcheck(), regression(args.seeds, args.wave, args.verbose, code=True),
                 traceability()]
-    code_coverage()
     outcomes.append(report(args.seeds))
     return all(outcomes)
 

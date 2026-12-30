@@ -342,6 +342,24 @@ def alignment(s):
                     witness(s, fmt, small, [(one, one)], half)
             witness(s, fmt, 0x3F800000, [(one | 0x8000, one), ((bias - 12) << bits, (bias - 13) << bits)], half)
             witness(s, fmt, 0x3F800000, [(one | 0x8000, one), ((bias - 12) << bits, one)], half)
+            # The two raw 2.25 products cancel. If either product raises E
+            # through renormalization, the 2^-24 residual disappears.
+            one_and_half = one | (1 << (bits - 1))
+            tiny = (bias - 12) << bits
+            witness(s, fmt, 0, [(one_and_half, one_and_half),
+                                (one_and_half | 0x8000, one_and_half), (tiny, tiny)], half)
+            assert s.registers[6] & 0xFFFFFFFF == 0x33800000
+            s.hit("unrenormalized_product", fmt, half)
+            # Eight near-four products and C exercise both sides of the
+            # signed accumulator range beyond 30-bit representation.
+            largest_significand = one | ((1 << bits) - 1)
+            expected = 0x4207E002 if fmt == FP16 else 0x42070080
+            for negative in (0, 1):
+                product = (largest_significand | (negative << 15), largest_significand)
+                sign = negative << 31
+                witness(s, fmt, 0x3FFFFFFF | sign, [product] * 8, half)
+                assert s.registers[6] & 0xFFFFFFFF == (expected | sign)
+                s.hit("accumulator_width", fmt, half, negative)
             witness(s, fmt, 0x4BFFFFFF, [(one, one)], half)
             for acc in (0x4B800000, 0x4B800001):
                 for whole_product in ([], [(one, one)]):
@@ -436,32 +454,60 @@ def busy_stress(s):
     s.hit("reuse_ab")
 
 
-# Restart at completion with each valid write and check old read data.
+# Verify completion-edge writes through a subsequent read or MMA.
 def arbitration(s):
     for phase in ("done", "start", "done_start"):
-        for address in range(10):
-            s.load(uniform(FP16))
+        for address in range(16):
+            a, b, c = tile(0x3C00, 0x3C00, 0x3F800000)
+            for row in a:
+                row[8:] = [0x4000] * 8
+            for row in b[8:]:
+                row[:] = [0x4400] * 8
+            words = pack_registers(a, b, c)
+            s.load(words)
+            data = 0 if address < 10 else (1 << 1024) - 1
             if phase == "start":
-                s.execute(BF16, write=(address, 0), read=address % 4)
+                s.execute(BF16, write=(address, data), read=address % 4)
+                if address >= 10:
+                    s.hit("ignored_idle_phase", phase, address)
                 continue
             s.edge(start=True)
             for _ in range(35):
                 s.edge(fmt=BF16)
-            s.edge(start=phase == "done_start", fmt=BF16, write=(address, 0),
-                   read=address - 6 if address >= 6 else address % 4)
+            s.edge(start=phase == "done_start", fmt=BF16, write=(address, data),
+                   read=address - 6 if 6 <= address < 10 else address % 4)
             if phase == "done_start":
                 for _ in range(35):
                     s.edge()
             s.read_all()
-    for address in range(10, 16):
-        s.execute(FP16, write=(address, (1 << 1024) - 1))
+            if phase == "done" and (address < 6 or address >= 10):
+                # No intervening load may hide a dropped write or an alias.
+                if address < 6:
+                    actual_image = tuple(s.registers)
+                    dropped_write = list(actual_image)
+                    dropped_write[address] = words[address]
+                    assert mma(actual_image, FP16) != mma(dropped_write, FP16)
+                s.execute(FP16)
+                if address < 6:
+                    s.hit("done_ab_checked", address)
+            if address >= 10:
+                s.hit("ignored_idle_phase", phase, address)
+    for address in range(6, 10):
+        # An ordinary accepted start uses new C while the same-edge read
+        # independently returns old C at E+1, when the new operation is busy.
+        s.load(uniform(FP16))
+        s.execute(FP16, write=(address, 0), read=address - 6)
+        s.hit("start_read_write_collision", address)
 
 
 # Hold start high across three accepts while switching the format input.
 def held(s):
     s.load(uniform(FP16))
     for cycle in range(108):
-        s.edge(start=True, fmt=(cycle // 36) % 2 if cycle % 36 == 0 else cycle % 2)
+        read = cycle // 36 - 1 if cycle in (36, 72) else None
+        s.edge(start=True, fmt=(cycle // 36) % 2 if cycle % 36 == 0 else cycle % 2, read=read)
+        if read is not None:
+            s.hit("held_intermediate_read", read)
     s.read_all()
     s.hit("held_start")
     s.hit("accumulate")
@@ -484,6 +530,18 @@ def resets(s):
         s.edge(reset=True, start=True)
         s.execute(BF16)
         s.hit("reset_retention")
+    # Assert reset before E36 is sampled. Check reset status and recovery
+    # without using the pre-reset register image at this ambiguous boundary.
+    s.load(uniform(FP16))
+    s.edge(start=True)
+    for _ in range(35):
+        s.edge()
+    s.edge(reset=True, start=True, read=0)
+    s.edge(reset=True)
+    s.edge()
+    s.load(uniform(BF16))
+    s.execute(BF16)
+    s.hit("reset_done_boundary")
 
 
 # Bias exponents to a shared neighborhood and explicitly draw corner values.
@@ -537,6 +595,11 @@ def soak(s):
         if idx % 61 == 0:
             s.edge(reset=True)
             s.hit("reset_retention")
+        if s.rng.randrange(8) == 0:
+            addr = s.rng.randrange(10)
+            data = uniform(fmt)[addr] if s.registers[addr] == 0 else 0
+            s.edge(write=(addr, data), read=s.rng.randrange(4))
+            s.hit("soak_idle_write")
         s.edge(start=True, fmt=fmt)
         for _ in range(35):
             action = s.rng.randrange(8)

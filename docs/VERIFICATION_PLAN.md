@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Revision | 1.0 |
+| Revision | 1.1 |
 | Date | 2026-12-29 |
 | Specification | [MMA-SPEC 1.0, frozen](SPEC.md) |
 | Configuration | One unparameterized `mma_top` |
@@ -12,6 +12,7 @@ The keywords **shall**, **shall not**, **should**, and **may** have the meanings
 | Revision | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-29 | Initial plan for MMA-SPEC 1.0. |
+| 1.1 | 2026-12-29 | Add completion-edge write discriminators, numeric width boundaries, and regression-wide RTL coverage. |
 
 ## 1. Introduction
 
@@ -47,7 +48,7 @@ The keywords **shall**, **shall not**, **should**, and **may** have the meanings
 | RTL file list | The full Questa build and regression used `rtl/rtl.f`. |
 | SVA features | Explicit module instances, sequences, delays, and action blocks worked in Questa 2025.2. All 17 assertion faults and four scoreboard faults were detected in selfcheck. |
 | DV lint | Questa 2025.2 `vlog -sv -lint` compiled the RTL, testbench, and SVA with zero errors and zero warnings. |
-| Coverage tools | Questa 2025.2 accepted `+cover=bcesft` and `-coverage`. The T01 coverage probe produced 60.96% aggregate code coverage scoped to `/tb_top/dut` and its descendants. Full-regression code coverage closure is unmeasured. |
+| Coverage tools | Questa 2025.2 accepts `+cover=bcesft` and `-coverage`. Instrument the RTL file list, save one UCDB per regression run, and merge the expected passing runs. Scope the reported metrics to `/tb_top/dut` and its descendants. |
 | Workspace | Run GNU Make from the MSYS2 UCRT64 environment with its Python and the installed Questa tools on PATH. Keep generated vectors, logs, work libraries, and waveforms under `sim_out/`. |
 
 ## 3. Traceability matrix
@@ -58,7 +59,7 @@ SVA entries marked “scoreboard” require data arithmetic or indirect observat
 |---|---|---|---|---|
 | IF-001 | Spatial mapping of A0–A3, B0–B1, and C0–C3 across every lane and halfword | T02 | Scoreboard | layout |
 | IF-002 | Each read address selects the corresponding C/D word | T02, T06 | A09, A10 | read_address |
-| IF-003 | Every write address 10–15 is ignored | T06, T07, T08 | A11, scoreboard for A/B | ignored_address |
+| IF-003 | Every write address 10–15 is ignored, including on start, done, and done with restart | T06, T07, T08 | A11, scoreboard for A/B | ignored_address, ignored_idle_phase |
 | FUNC-001 | First FDA for every tile position | T01, T02, T03, T11 | Scoreboard via a neutral second half | half_position |
 | FUNC-002 | Second FDA uses the first rounded result | T01, T02, T03, T11 | Scoreboard | half_position, chain |
 | FUNC-003 | Commit all D words by completion | T01, T02, T06, T12 | A09 and scoreboard | done_read, layout |
@@ -69,10 +70,10 @@ SVA entries marked “scoreboard” require data arithmetic or indirect observat
 | NUM-003 | Priority of NaN and Inf × ±0 in both operand orders | T01, T03, T05 | Scoreboard | special_priority |
 | NUM-004 | Opposite infinities across products or C | T03 | Scoreboard | special_priority |
 | NUM-005 | Single sign of infinity and product sign XOR | T01, T03 | Scoreboard | special_priority |
-| NUM-006 | Max exponent of nonzero terms, unnormalized product significand | T03, T04 | Scoreboard | exponent_source, alignment |
+| NUM-006 | Max exponent of nonzero terms, unnormalized product significand | T03, T04 | Scoreboard | exponent_source, alignment, unrenormalized_product |
 | NUM-007 | Truncate magnitude before applying sign | T01, T04 | Scoreboard | alignment |
 | NUM-008 | OR discarded magnitudes without regard to sign | T01, T04 | Scoreboard | alignment, sticky_sign |
-| NUM-009 | Exact signed sum, cancellation and same-sign extremes | T03, T04, T11 | Scoreboard | sum_class |
+| NUM-009 | Exact signed sum, cancellation and same-sign extremes | T03, T04, T11 | Scoreboard | sum_class, accumulator_width |
 | NUM-010 | RNE with guard, sticky, and retained LSB | T01, T04 | Scoreboard | rounding, sticky_sign |
 | NUM-011 | Rounded magnitude overflow with either sign | T03, T04 | Scoreboard | overflow |
 | NUM-012 | Subnormal rounding, signed underflow to zero, transition to normal | T03, T04 | Scoreboard | subnormal_round |
@@ -83,13 +84,13 @@ SVA entries marked “scoreboard” require data arithmetic or indirect observat
 | TIM-003 | Capture format only at acceptance | T08, T09, T11, T12 | Scoreboard via distinct FP16/BF16 interpretations | format_transition |
 | TIM-004 | Busy-time starts are ignored | T07, T09, T12 | A01, A05, A07 | busy_start |
 | TIM-005 | Start at old cycle 36, then new cycles 1 and 36 | T08, T09 | A01, A06 | done_start |
-| TIM-006 | Level-sensitive held start accepts at each idle opportunity | T09 | A01, A06 | held_start |
+| TIM-006 | Level-sensitive held start accepts at each idle opportunity | T09 | A01, A06 | held_start, held_intermediate_read |
 | TIM-007 | Busy-time writes ignored for all addresses and busy offsets | T07, T12 | A01, A08, scoreboard | busy_write |
-| TIM-008 | Idle writes, writes on done, and writes concurrent with accepted start | T06, T08, T12 | A12 and scoreboard | write_phase, write_start |
+| TIM-008 | Idle writes, writes on done, and writes concurrent with accepted start | T06, T08, T12 | A12 and scoreboard | write_phase, write_start, done_ab_checked, soak_idle_write |
 | TIM-009 | Read at edge E, known and correct data at E+1, including done | T06, T08, T12 | A09, A10 | read_latency, done_read |
-| TIM-010 | Same C address read/write returns old value, next read returns new value | T06, T08 | A10, A12 | collision |
+| TIM-010 | Same C address read/write returns old value, next read returns new value. An ordinary same-edge start also uses the new C. | T06, T08 | A10, A12 and scoreboard | collision, start_read_write_collision |
 | TIM-011 | Busy reads and cycles without a preceding eligible request have undefined data | T06, T07, T12 | A01 and A08 for control, data checks gated | read_suppression |
-| RST-001 | Asynchronous assertion clears status and ignores start during reset | T06, T10 | A04, A13, A17 | reset_phase |
+| RST-001 | Asynchronous assertion clears status and ignores start during reset | T06, T10 | A04, A13, A17 | reset_phase, reset_done_boundary |
 | RST-002 | Abort at any busy offset, suppress old completion, recover | T10, T12 | A04, A05, A14 | reset_offset |
 | RST-003 | Reload all registers after abort before reissuing start | T10, T12 | Testbench host check | reload |
 | RST-004 | Idle reset retains C and indirectly retains A/B | T06, T10, T12 | A10 and scoreboard | reset_retention |
@@ -146,9 +147,9 @@ Each test shall reset the DUT and run independently. Numeric tests shall compare
 | T05 | Exhaustive 16-bit operands | Exercise every encoding as A and as B for each format | Enumerate all 65,536 values per format and role. Pair with positive one and isolate each tested term per output. Use row/column packing while retaining independent checked output positions. | Complete encoding bitmaps and full result words. | NUM-001–005, FUNC-005 | 1 |
 | T06 | Idle register and read protocol | Check read selection, ordering and retention | Walk all addresses and C/AB write targets. Issue adjacent reads, same/different C address concurrent writes, eligible and ineligible reset-overlap reads, and ignored writes 10–15. Reuse A/B after idle reset. | Old-data semantics, E+1 data, no side effects, reset gating and retention. | IF-002–003, FUNC-004, TIM-008–011, RST-001, RST-004, RST-006–007, CON-005 | 1 |
 | T07 | Busy interference | Reject busy starts and writes at every busy offset | Sweep write addresses at cycles 1–35, including C and ignored addresses. Inject busy starts and reads. Keep a quiet tail beyond the last possible erroneous completion. Reuse original operands. | Current result and subsequent result unchanged, exact status, no phantom completion. | IF-003, FUNC-004, TIM-001–002, TIM-004, TIM-007, TIM-011, OBS-006, CON-001 | 1 |
-| T08 | Completion-edge arbitration | Check simultaneous done, start, read and write | Exercise each valid write address separately in done-only and done-plus-start cycles. Include ordinary start-plus-write, ignored writes on acceptance, and both format transitions. Read completed C concurrently with a C write. | Old read data, new operation uses newly written data, ignored-address no-effect, A/B persistence and exact chained latency. | IF-002–003, FUNC-003–004, TIM-003, TIM-005, TIM-008–010, OBS-005–006 | 1 |
-| T09 | Held start and format capture | Verify level sensitivity and configuration capture | Hold start across at least three accepts. Flip format while busy. Vary config at accepted edges. Release start while busy and verify an idle tail. | Each idle opportunity accepts, no busy-time extra accept, captured formats and results. | TIM-001–006, OBS-005–006 | 1 |
-| T10 | Reset phases and recovery | Verify abort, asynchronous status, retention, and restart | Sweep abort offsets 1–35. Assert between sampling edges and verify status clears before the next rise. Add seeded random offsets, reset between operations, and a start on the first released edge after idle reset. Reload all registers after abort before restart. | No stale done in the abandoned window, correct read gating, idle retention, first-edge acceptance, and fresh result. | FUNC-004, RST-001–007, OBS-006, CON-001, CON-005 | 10 |
+| T08 | Completion-edge arbitration | Check simultaneous done, start, read and write | Sweep all write addresses in done-only, start-only, and done-plus-start phases. Read completed C concurrently with a C write. Start a second MMA without reloading after each done-only A/B write. | Check all four result words. Verify a dropped A/B write would change the result. Check old read data, accepted write effects, ignored-address no-effect, and chained latency. | IF-002–003, FUNC-003–004, TIM-003, TIM-005, TIM-008–010, OBS-005–006 | 1 |
+| T09 | Held start and format capture | Verify level sensitivity and configuration capture | Hold start across at least three accepts. Flip format while busy. Read one C register on each of the first two done-and-restart edges. Release start while busy and verify an idle tail. | Check intermediate reads, final C, captured formats, and all accept and done timings. | TIM-001–006, TIM-009, OBS-005–006 | 1 |
+| T10 | Reset phases and recovery | Verify abort, asynchronous status, retention, and restart | Sweep abort offsets 1–35 and assert reset before E36 samples a pending completion. Check reset release with start after idle reset. Reload all registers after abort or the E35–E36 boundary. | Check asynchronous status, stale done suppression, eligible reads, idle retention, first-edge acceptance, and the reloaded result. | FUNC-004, RST-001–007, OBS-006, CON-001, CON-005 | 10 |
 | T11 | Weighted random arithmetic | Exercise mixed signs and significant multi-term sums | Vary exponent centers by format. Weight nearby exponents, boundary codes, sparse matrices and special classes. Generate vectors deterministically per seed. Use seeded SV choices for selection and scheduling. | Exact D, cross coverage, format capture, exponent clusters. | FUNC-001–002, FUNC-005, NUM-001–014, TIM-003 | 10 |
 | T12 | Mixed-operation soak | Exercise prolonged port interactions and accumulation | Per seed, run at least 1,024 completed operations with random idle gaps, writes, reads, busy interference, format changes, and idle/abort resets. Chain multiple starts without rewriting C. Use precomputed numeric paths with seeded protocol scheduling. | Continuous status checking, valid read order, all completed results and post-reset recovery. | IF-002–003, FUNC-003–004, TIM-001–011, RST-001–007, OBS-005 | 10 |
 
@@ -184,7 +185,7 @@ Sign-off shall require 100% of applicable mandatory bins. The merger shall repor
 |---|---|---|
 | `layout`, `half_position` | Format × A/B register × lane × halfword, C/D register × lane, each tile row × column × K half, each product slot. | Python vector manifest and checked comparisons |
 | `operand_class`, `out_class` | Format × role A/B/C × signed zero, signed smallest/largest subnormal, signed smallest/largest normal, ordinary normal, signed Inf, NaN. D bins shall include signed finite normal/subnormal, signed zero, signed Inf, canonical NaN. | Python |
-| `encoding` | Format × A/B-role × 16-bit code, all 65,536 bins per role and format. | Python bitmap |
+| `encoding` | Complete enumeration of 65,536 codes for each format and A/B role. Credit each format and role only after all tiles pass. | Python enumeration and scoreboard |
 | `arithmetic`, `special_priority` | Format × operand role/class × output class, subject to feasible combinations. Distinguish NaN priority, zero × Inf orientation and sign, conflicting product/product or product/C infinities, same-sign infinities, and signs from XOR. | Python |
 | `exponent_source`, `alignment` | Format × term kind C/product × exponent gap × lost-part predicate. Cover gaps from 0 through the first gap that removes each selected nonzero significand entirely. Include gap 25 for C and gap 26 for products with significand at least 2. Distinguish sticky supplied by the shifted term from sticky supplied by another term. | Python |
 | `rounding`, `sticky_sign` | Format × output grid × guard/sticky/retained-LSB, with exact ties distinguished from above and below. Cover rounding carry and discarded terms matching and opposing the sign of S. | Python |
@@ -196,6 +197,10 @@ Sign-off shall require 100% of applicable mandatory bins. The merger shall repor
 | `address`, `ignored_address`, `write_phase`, `write_start` | Ten valid addresses and all six ignored addresses, idle/done/start/done-plus-start phases × address for valid writes. | SV |
 | `read_address`, `read_latency`, `done_read`, `collision`, `read_suppression` | Each C address, one-cycle latency, done-cycle request, adjacent requests, same/different-register collisions, no request, busy request, reset at request, reset at response. | SV |
 | `reset_phase`, `reset_offset`, `reload`, `reset_retention`, `reset_release_start`, `reset_write_guard` | Initial/reset-between, all busy offsets, asynchronous clear before next rise, release-first-edge start, full reload after abort, all ten registers retained across idle reset, no host writes during reset. | SV and post-reset checks |
+| `done_ab_checked`, `ignored_idle_phase` | Each of six A/B addresses observed by a follow-up MMA after a done-only write. All six ignored addresses observed in start-only, done-only, and done-plus-start phases. | T08 scoreboard |
+| `held_intermediate_read`, `reset_done_boundary`, `soak_idle_write` | Read at each intermediate completion under held start. Check clear and recovery when reset preempts sampled completion. Check mixed accepted reads and writes in soak. | T09, T10, and T12 scoreboard and status assertions |
+| `unrenormalized_product` | Both formats and both K halves. Opposite products of magnitude 2.25 cancel. The checked 2^-24 residual would disappear if either product raised E through normalization. | T04 scoreboard |
+| `accumulator_width`, `start_read_write_collision` | Both signs of an aligned sum wider than 30 signed bits, for both formats and halves. Read old C and compute with new C at an ordinary same-register read, write, and start for each C address. | T04 and T08 scoreboard |
 
 | Exclusion or qualification | Reason |
 |---|---|
@@ -241,7 +246,7 @@ With a 2 ns monitor offset, the completion observation occurs at 457 ns and stil
 |---|---|
 | Entry points | `dv/Makefile` shall provide `compile`, `run TEST= SEED=`, `regress SEEDS=`, `golden`, `cov`, `report`, `selfcheck`, `lint`, `ci`, and `clean`. `make ci` shall run golden, lint, selfcheck, full regression, traceability validation, and reporting. |
 | Build | Run all simulator commands in `sim_out/`. Lint DV and compile full RTL plus DV on Questa. Lint RTL and check RTL compilation on Verilator through the file list. Qualify license-limited options and record the results. |
-| Code coverage | When supported, record line, branch, toggle, and FSM summary percentages. Report unexplained holes for RTL-side investigation. Keep annotated implementation files outside the DV review. |
+| Code coverage | CI shall collect one RTL UCDB for each test and seed in the functional regression. Merge only databases produced by that invocation. Report scope-filtered statement, branch, condition, expression, toggle, and FSM summary percentages. Keep annotated implementation files outside the DV review. |
 | Regression | The first full-DUT regression shall include T01–T12. Run deterministic tests once and random tests at least ten times by default. Print and retain all seeds. Use per-test and global watchdogs. |
 | Logging | Report test ID, seed, vector/position, spec cycle, expectation, observation, and spec section. Use `[INFO]`, `[PASS]`, and `[FAIL]`. Classify runs by exit status and the `ALL TESTS PASSED`, `TEST FINISHED WITH`, and `TIMEOUT` markers. |
 | Replay | Support `+VERBOSE` and `+WAVE`. Automatically replay each failing seed with waves. Use the first run for regression accounting. |
@@ -257,6 +262,7 @@ With a 2 ns monitor offset, the completion observation occurs at 457 ns and stil
 |---|---|---|
 | §3.1, §7 RST-005 | Release is described as synchronous. A testbench drive exactly at a sampling edge can race DUT sampling. | Release after a rising-edge sample using a deterministic scheduling region. Exercise the next rising edge as the first edge that samples high. |
 | §6.2 TIM-008, §6.5, §7 | Reset asserted between the status transition after E35 and sampling E36 can clear the pending done. Section 7 gives an abort table for running cycles and retention rules for idle cycles. The boundary is not explicitly classified for register validity. | Check asynchronous clearing of busy and done. Seek a spec ruling before checking retention or reload classification at this boundary. |
+| §3.2, §4, §8 | A common permutation of K positions in A and B within one FDA leaves every exact FDA input term multiset unchanged. | Check independent fragment effects with routed signatures. A joint, within-half permutation is observationally equivalent through the ports. |
 | §8, §9 CON-001, CON-003, CON-005 | Internal arithmetic states, synthesizability, forbidden internal constructs, and internal register resets are not directly observable. | Check external discriminators and tool diagnostics. Record remaining structural evidence as RTL-side scope. |
 | §6.2 TIM-007, §7 RST-003–004 | No direct A/B read port exists. An inadvertently overwritten value may be numerically masked. | Reuse operands with discriminating partner patterns and check all results after busy writes and idle reset. |
 | §5.2–5.3 | Special values or a second rounding may mask a first-half difference. | Use directed neutral halves and choose downstream products that expose the intermediate value when practical. |

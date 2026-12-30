@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.4] - 2026-12-29
+
+### Added
+
+- Regression-wide RTL code coverage from uniquely named Questa UCDB files and a DUT-scoped summary.
+- Directed checks for accumulator width, unnormalized products, held-start intermediate reads, ignored writes during arbitration, and reset at the completion boundary.
+
+### Fixed
+
+- Verify done-only A/B writes with a follow-up MMA and distinguish old read data from new C used at an ordinary start edge.
+
 ## [0.1.3] - 2026-12-29
 
 ### Added
