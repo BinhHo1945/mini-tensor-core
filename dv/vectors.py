@@ -56,6 +56,44 @@ class Schedule:
         joined = "/".join(map(str, key))
         self.coverage[f"{group}/{joined}" if joined else group] += 1
 
+    # Classify the input conditions that exercise the special-value priority.
+    def observe_special(self, c, av, bv, fmt, out):
+        c_value = decode(c, 2)
+        invalid = c_value.kind == "nan"
+        products = []
+        if invalid:
+            self.hit("special_priority", fmt, "nan", "c")
+        for a_code, b_code in zip(av, bv):
+            a, b = decode(a_code, fmt), decode(b_code, fmt)
+            for role, operand in (("a", a), ("b", b)):
+                if operand.kind == "nan":
+                    self.hit("special_priority", fmt, "nan", role)
+                    invalid = True
+            kinds = {a.kind, b.kind}
+            if kinds == {"inf", "zero"}:
+                orientation = "a" if a.kind == "inf" else "b"
+                inf, zero = (a, b) if orientation == "a" else (b, a)
+                self.hit("special_priority", fmt, "inf_zero", orientation, int(inf.negative), int(zero.negative))
+                invalid = True
+            elif "inf" in kinds and "nan" not in kinds:
+                products.append((a.negative, b.negative))
+        product_signs = [a ^ b for a, b in products]
+        infinity_signs = product_signs + ([c_value.negative] if c_value.kind == "inf" else [])
+        if invalid:
+            if infinity_signs:
+                self.hit("special_priority", fmt, "invalid_over_inf")
+        elif len(set(infinity_signs)) == 2:
+            if len(set(product_signs)) == 2:
+                self.hit("special_priority", fmt, "opposite_products")
+            if c_value.kind == "inf" and any(sign != c_value.negative for sign in product_signs):
+                self.hit("special_priority", fmt, "opposite_c")
+        else:
+            if len(infinity_signs) > 1:
+                self.hit("special_priority", fmt, "same_sign", int(infinity_signs[0]))
+            for a, b in products:
+                self.hit("special_priority", fmt, "product_xor", int(a), int(b))
+        self.hit("special_priority", fmt, out)
+
     # Classify numeric witnesses from the independent FDA computation.
     def observe(self, c, av, bv, fmt, result, alignment):
         out = value_class(result, 2)
@@ -66,7 +104,7 @@ class Schedule:
                 self.hit("operand_class", fmt, role, category)
                 self.hit("arithmetic", fmt, role, category, out)
         if alignment is None:
-            self.hit("special_priority", fmt, out)
+            self.observe_special(c, av, bv, fmt, out)
             return
         for index, (gap, lost) in enumerate(zip(alignment.gaps, alignment.lost)):
             if gap is not None:
@@ -104,6 +142,11 @@ class Schedule:
     # Emit a cycle after applying asynchronous reset but before edge updates.
     def edge(self, *, reset=False, start=False, fmt=FP16, write=None, read=None):
         age = None if self.start_cycle is None else self.cycle - self.start_cycle
+        cycle_label = self.cycle - self.last_accept if self.last_accept is not None else -1
+        # E36 contains the completed D even if idle reset suppresses done.
+        if age == 36:
+            self.registers[6:] = self.result
+            self.start_cycle = None
         if reset:
             if not self.in_reset:
                 self.hit("reset_phase", "busy" if age in range(1, 36) else "idle")
@@ -119,8 +162,6 @@ class Schedule:
         busy = age in range(1, 36)
         done = age == 36
         if done:
-            self.registers[6:] = self.result
-            self.start_cycle = None
             self.hit("latency", age)
         if busy:
             self.hit("busy_cycle", age)
@@ -151,7 +192,8 @@ class Schedule:
             self.hit("read_suppression", reason)
 
         # Return previous content on a same-edge read/write collision.
-        cycle_label = 0 if accepted else self.cycle - self.last_accept if self.last_accept is not None else -1
+        if accepted:
+            cycle_label = 0
         self.output.write(
             f"{int(not reset)} {int(start)} {fmt} {int(write is not None)} {address:x} {data:0256x} "
             f"{int(read is not None)} {read or 0:x} {int(busy)} {int(done)} "
@@ -304,12 +346,18 @@ def classes(s):
                 for half in (0, 1):
                     witness(s, fmt, 0, [(code | sign, one)], half)
                     witness(s, fmt, 0, [(one, code | sign)], half)
-            witness(s, fmt, 0, [(inf | sign, 0), (one, inf)], 0)
-            witness(s, fmt, 0, [(0, inf | sign), (one, inf)], 1)
+            for zero in (0, 0x8000):
+                witness(s, fmt, 0, [(inf | sign, zero), (one, inf)], 0)
+                witness(s, fmt, 0, [(zero, inf | sign), (one, inf)], 1)
+            witness(s, fmt, 0, [(inf | sign, one)] * 2)
         for sign in (0, SIGN):
             for code in (0, 1, 0x7FFFFF, 0x800000, 0x3F800000, 0x7F7FFFFF, 0x7F800000, 0x7F800001, 0x7FC00000):
                 witness(s, fmt, code | sign, [])
-        witness(s, fmt, SIGN, [], zero_a=0x8000)
+        # Every product in both halves is -0 and every C element is -0.
+        s.operation(fmt, tile(a=0x8000, c=SIGN))
+        assert s.registers[6:] == [int("80000000" * 32, 16)] * 4
+        for column in range(8):
+            s.hit("negative_zero_column", fmt, column)
         witness(s, fmt, 0, [(inf, one), (inf | 0x8000, one)])
         witness(s, fmt, SIGN | 0x7F800000, [(inf, one)])
         witness(s, fmt, 0x7F800000, [(inf, one), (inf | 0x8000, 0)])
@@ -361,6 +409,9 @@ def alignment(s):
                 assert s.registers[6] & 0xFFFFFFFF == (expected | sign)
                 s.hit("accumulator_width", fmt, half, negative)
             witness(s, fmt, 0x4BFFFFFF, [(one, one)], half)
+            # A negative midpoint with a discarded half-unit exercises S < 0 and sticky.
+            witness(s, fmt, 0xCB800000,
+                    [(one | 0x8000, one), (((bias - 1) << bits) | 0x8000, one)], half)
             for acc in (0x4B800000, 0x4B800001):
                 for whole_product in ([], [(one, one)]):
                     for discarded_product in ([], [((bias - 1) << bits, one)]):
@@ -530,18 +581,22 @@ def resets(s):
         s.edge(reset=True, start=True)
         s.execute(BF16)
         s.hit("reset_retention")
-    # Assert reset before E36 is sampled. Check reset status and recovery
-    # without using the pre-reset register image at this ambiguous boundary.
-    s.load(uniform(FP16))
-    s.edge(start=True)
-    for _ in range(35):
-        s.edge()
-    s.edge(reset=True, start=True, read=0)
-    s.edge(reset=True)
-    s.edge()
-    s.load(uniform(BF16))
-    s.execute(BF16)
-    s.hit("reset_done_boundary")
+    # RST-008 treats the first reset-low sample at E36 as idle reset.
+    for fmt, one in ((FP16, 0x3C00), (BF16, 0x3F80)):
+        a, b, c = tile(one, one, 0x3F800000)
+        for row in range(16):
+            a[row][8:] = [one + row + 1] * 8
+        for row in b:
+            row[:] = [one + column + 1 for column in range(8)]
+        s.load(pack_registers(a, b, c))
+        s.edge(start=True, fmt=fmt)
+        for _ in range(35):
+            s.edge()
+        s.edge(reset=True, start=True, read=0)
+        s.edge(reset=True)
+        s.read_all()
+        s.execute(fmt)
+        s.hit("reset_done_boundary", fmt)
 
 
 # Bias exponents to a shared neighborhood and explicitly draw corner values.

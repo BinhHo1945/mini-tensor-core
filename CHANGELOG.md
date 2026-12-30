@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.7] - 2026-12-29
+
+### Added
+
+- SPEC 1.1 completion-reset checks for suppressed done, retained D, and accumulation without register reload.
+- Mandatory special-priority, signed-zero, and signed-sum coverage with bidirectional plan traceability.
+
+### Fixed
+
+- Exercise the negative-zero tile across all output columns in both input formats.
+
 ## [0.1.6] - 2026-12-29
 
 ### Added

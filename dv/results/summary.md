@@ -1,8 +1,8 @@
 # MMA DV sign-off
 
-Mandatory functional coverage is 6769/6769.
+Mandatory functional coverage is 6844/6844.
 
-Generated stimulus has witnesses for 6769/6769 mandatory bins. These witnesses require passing DUT checks.
+Generated stimulus has witnesses for 6844/6844 mandatory bins. These witnesses require passing DUT checks.
 
 ## Regression
 
@@ -52,23 +52,24 @@ Generated stimulus has witnesses for 6769/6769 mandatory bins. These witnesses r
 
 | ID | Antecedents | Passes | Failures | Canceled | Status |
 |---|---:|---:|---:|---:|---|
-| A01 | 17581 | 16991 | 0 | 590 | Exercised |
-| A02 | 16991 | 16991 | 0 | 0 | Exercised |
-| A03 | 16991 | 16991 | 0 | 0 | Exercised |
-| A04 | 1829 | 1829 | 0 | 0 | Exercised |
-| A05 | 810511 | 810511 | 0 | 0 | Exercised |
+| A01 | 17617 | 17017 | 0 | 600 | Exercised |
+| A02 | 17017 | 17017 | 0 | 0 | Exercised |
+| A03 | 17017 | 17017 | 0 | 0 | Exercised |
+| A04 | 1849 | 1849 | 0 | 0 | Exercised |
+| A05 | 812187 | 812187 | 0 | 0 | Exercised |
 | A06 | 18 | 18 | 0 | 0 | Exercised |
 | A07 | 49569 | 49569 | 0 | 0 | Exercised |
 | A08 | 94082 | 94082 | 0 | 0 | Exercised |
-| A09 | 90677 | 90677 | 0 | 0 | Exercised |
+| A09 | 90861 | 90861 | 0 | 0 | Exercised |
 | A10 | 2484 | 2484 | 0 | 0 | Exercised |
 | A11 | 4 | 4 | 0 | 0 | Exercised |
 | A12 | 2470 | 2470 | 0 | 0 | Exercised |
-| A13 | 1829 | 1829 | 0 | 0 | Exercised |
+| A13 | 1849 | 1849 | 0 | 0 | Exercised |
 | A14 | 20400 | 20400 | 0 | 0 | Exercised |
 | A15 | 620 | 620 | 0 | 0 | Exercised |
-| A16 | 1829 | 1829 | 0 | 0 | Exercised |
-| A17 | 810511 | 810511 | 0 | 0 | Exercised |
+| A16 | 1849 | 1849 | 0 | 0 | Exercised |
+| A17 | 812187 | 812187 | 0 | 0 | Exercised |
+| A18 | 20 | 20 | 0 | 0 | Exercised |
 
 ## Functional coverage
 
@@ -100,6 +101,7 @@ Generated stimulus has witnesses for 6769/6769 mandatory bins. These witnesses r
 | isolated_fda | 2 | 2 |
 | latency | 1 | 1 |
 | layout | 1024 | 1024 |
+| negative_zero_column | 16 | 16 |
 | operand_class | 78 | 78 |
 | out_class | 18 | 18 |
 | overflow | 2 | 2 |
@@ -107,7 +109,7 @@ Generated stimulus has witnesses for 6769/6769 mandatory bins. These witnesses r
 | read_latency | 1 | 1 |
 | read_suppression | 4 | 4 |
 | reload | 1 | 1 |
-| reset_done_boundary | 1 | 1 |
+| reset_done_boundary | 2 | 2 |
 | reset_offset | 35 | 35 |
 | reset_phase | 2 | 2 |
 | reset_release_start | 1 | 1 |
@@ -116,13 +118,15 @@ Generated stimulus has witnesses for 6769/6769 mandatory bins. These witnesses r
 | reuse_ab | 1 | 1 |
 | rounding | 24 | 24 |
 | soak_idle_write | 1 | 1 |
+| special_priority | 46 | 46 |
 | start_read_write_collision | 4 | 4 |
 | sticky_sign | 4 | 4 |
 | subnormal_round | 6 | 6 |
-| sum_class | 4 | 4 |
+| sum_class | 12 | 12 |
 | unrenormalized_product | 4 | 4 |
 | write_phase | 40 | 40 |
 | write_start | 10 | 10 |
+| zero_sign | 4 | 4 |
 
 Every uncovered entry lacks a passing observation. Exclusions are in the verification plan.
 
@@ -137,16 +141,16 @@ Questa merged code coverage from 39 passing runs of the DUT.
 
 | Metric | Coverage |
 |---|---:|
-| Aggregate | 99.82% |
-| Statements | 99.72% |
-| Branches | 99.60% |
+| Aggregate | 99.95% |
+| Statements | 100.00% |
+| Branches | 100.00% |
 | Conditions | 100.00% |
 | Expressions | 100.00% |
 | FSM | 100.00% |
-| Toggles | 99.47% |
+| Toggles | 99.70% |
 
 - Internal arithmetic bins describe golden predictions. RTL checks use visible results.
-- See the plan for structural sign-off limitations and reset at completion.
+- See the plan for structural sign-off limitations.
 
 ## Bugs
 

@@ -3,16 +3,19 @@
 Parameters: No external files. The random oracle uses a fixed local seed.
 
 Operation and cases: Check Appendix A tiles, encoding and lane mapping,
-specials, rounding boundaries, and finite FDA agreement with a rational oracle.
+specials, rounding boundaries, finite FDA agreement with a rational oracle,
+and completion-cycle reset retention in the vector scoreboard.
 """
 
 from fractions import Fraction
+from io import StringIO
 from random import Random
 
 import numpy as np
 import pytest
 
 from golden import BF16, FP16, FP32, INFINITY, NAN, SIGN, decode, fda, mma, pack_registers, unpack_registers
+from vectors import Schedule, uniform
 
 
 # Create an otherwise neutral tile for isolated Appendix A cases.
@@ -173,3 +176,29 @@ def test_boundary_witnesses():
     assert fda(0x3F800000, [0xBF80, 0x3300] + zeros[2:], [one, one] + zeros[2:],
                BF16, lambda *event: seen.append(event[-1])) == 0
     assert seen[0].total == 0 and seen[0].sticky
+
+
+# Check RST-008 using a manually computed 1 + 16 + 16 sequence.
+@pytest.mark.parametrize("fmt", [FP16, BF16])
+def test_completion_reset_preserves_d(fmt):
+    stream = StringIO()
+    schedule = Schedule(stream, seed=1)
+    words = uniform(fmt)
+    schedule.load(words)
+    start = schedule.cycle
+    schedule.edge(start=True, fmt=fmt)
+    for _ in range(35):
+        schedule.edge()
+    schedule.edge(reset=True, start=True)
+    schedule.edge(reset=True)
+    schedule.read_all()
+    assert tuple(schedule.registers) == words[:6] + (int("41880000" * 32, 16),) * 4
+    schedule.execute(fmt)
+    assert tuple(schedule.registers[6:]) == (int("42040000" * 32, 16),) * 4
+
+    samples = [row.split() for row in stream.getvalue().splitlines()]
+    e35, e36 = samples[start + 35:start + 37]
+    assert (e35[0], e35[8], e35[9], e35[-1]) == ("1", "1", "0", "35")
+    assert (e36[0], e36[8], e36[9], e36[-1]) == ("0", "0", "0", "36")
+    retained_reads = samples[start + 39:start + 43]
+    assert [(row[10], row[11]) for row in retained_reads] == [("1", "41880000" * 32)] * 4

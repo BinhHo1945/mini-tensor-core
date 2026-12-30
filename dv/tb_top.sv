@@ -99,6 +99,7 @@ module tb_top;
             10, 11, 12: if (exp_valid) corrupt_data[0] = ~rd_data[0];
             16: if (!rst_n) corrupt_write = 1'b1;
             17: if (rst_n && !exp_busy) corrupt_busy = 1'bx;
+            18: if (!rst_n && spec_cycle === 36) corrupt_done = 1'b1;
             default: begin end
         endcase
     end
@@ -131,6 +132,8 @@ module tb_top;
         if (next_reset !== rst_n) begin
             @(posedge clk);
             #1;
+            // The preceding rising edge has sampled the old pins.
+            if (!next_reset) wr_en = 1'b0;
             rst_n = next_reset;
         end
         @(negedge clk);
@@ -336,7 +339,7 @@ module tb_top;
             $fclose(coverage_fd);
         end
         errors += protocol_checker.failure_count();
-        if (fault >= 1 && fault <= 17 && corrupt_checker.failures[fault] === 0) errors++;
+        if (fault >= 1 && fault <= 18 && corrupt_checker.failures[fault] === 0) errors++;
         if (fault >= 101 && faults_caught === 0) errors++;
         if (fault !== 0)
             $display("[INFO] FAULT=%0d scoreboard_detections=%0d", fault, faults_caught);

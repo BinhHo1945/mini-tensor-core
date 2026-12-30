@@ -26,7 +26,8 @@ OUT = ROOT / "sim_out"
 RESULT = DV / "results" / "summary.md"
 RTL = ROOT / "rtl" / "rtl.f"
 COVERAGE_REPORT = OUT / "rtl_code_coverage.json"
-CHECKER_CASE = {6: "T08", 7: "T07", 8: "T07", 14: "T10", 15: "T10"}
+ASSERTION_COUNT = 18
+CHECKER_CASE = {6: "T08", 7: "T07", 8: "T07", 14: "T10", 15: "T10", 18: "T10"}
 
 
 # Run one bounded command and preserve raw diagnostics for audit and replay.
@@ -165,11 +166,30 @@ def traceability():
     assertion_rows = set(re.findall(r"^\| (A\d+) \|", plan, re.M))
     test_rows = set(re.findall(r"^\| (T\d+) \|", plan, re.M))
     rows = [line.split(" | ") for line in plan.splitlines() if re.match(requirement, line)]
+    coverage_section = re.search(r"^## \d+\. Coverage plan[^\n]*\n(.*?)(?=^## |\Z)", plan, re.M | re.S)
+    coverage_names = set()
+    if coverage_section:
+        for row in coverage_section[1].splitlines():
+            if row.startswith("| `"):
+                coverage_names.update(re.findall(r"`([a-z0-9_]+)`", row.split("|")[1]))
+    implemented_groups = {key.split("/", 1)[0] for key in mandatory_bins()}
+    groups_from_matrix = {
+        group for row in rows for group in row[-1].removesuffix(" |").split(", ")
+        if re.fullmatch(r"[a-z][a-z0-9_]*", group)
+    }
+    for label, names in (
+        ("Coverage groups missing mandatory bins", coverage_names - implemented_groups),
+        ("Mandatory bin groups missing from plan", implemented_groups - coverage_names),
+        ("Matrix groups missing from coverage plan", groups_from_matrix - coverage_names),
+    ):
+        if names:
+            print(f"[FAIL] {label}: {', '.join(sorted(names))}")
     valid = (planned == re.findall(requirement, spec, re.M) and set(TESTS) == test_rows
              and assertion_rows == coded_assertions and all(re.search(r"\bT\d\d\b", row[2]) for row in rows)
-             and set(re.findall(r"\bA\d\d\b", plan)) <= coded_assertions)
+             and set(re.findall(r"\bA\d\d\b", plan)) <= coded_assertions
+             and coverage_names == implemented_groups and groups_from_matrix <= coverage_names)
     print(f"[{'PASS' if valid else 'FAIL'}] {len(planned)} requirements, {len(TESTS)} tests, "
-          f"{len(coded_assertions)} assertion labels")
+          f"{len(coded_assertions)} assertion labels, {len(coverage_names)} planned coverage groups")
     return valid
 
 
@@ -177,7 +197,7 @@ def traceability():
 def mandatory_bins():
     bins = {"idle", "done_start", "held_start", "accumulate", "reuse_ab", "chain", "reload",
             "reset_retention", "reset_release_start", "reset_write_guard", "read_latency/1", "latency/36",
-            "collision/same", "collision/different", "reset_done_boundary", "soak_idle_write"}
+            "collision/same", "collision/different", "soak_idle_write"}
     bins.update(f"done_ab_checked/{addr}" for addr in range(6))
     bins.update(f"start_read_write_collision/{addr}" for addr in range(6, 10))
     bins.update(f"held_intermediate_read/{addr}" for addr in (0, 1))
@@ -212,7 +232,18 @@ def mandatory_bins():
             bins.add(f"isolated_fda/{half}")
             bins.add(f"unrenormalized_product/{fmt}/{half}")
             bins.update(f"accumulator_width/{fmt}/{half}/{negative}" for negative in range(2))
-        bins.update(f"sum_class/{fmt}/0/{sticky}" for sticky in range(2))
+        bins.add(f"reset_done_boundary/{fmt}")
+        bins.update(f"sum_class/{fmt}/{sign}/{sticky}" for sign in (-1, 0, 1) for sticky in range(2))
+        bins.update(f"zero_sign/{fmt}/{sign}" for sign in range(2))
+        bins.update(f"negative_zero_column/{fmt}/{column}" for column in range(8))
+        special = f"special_priority/{fmt}"
+        bins.update(f"{special}/{case}" for case in (
+            "nan/a", "nan/b", "nan/c", "invalid_over_inf", "opposite_products", "opposite_c",
+            "same_sign/0", "same_sign/1", "nan", "+inf", "-inf",
+        ))
+        bins.update(f"{special}/inf_zero/{role}/{inf_sign}/{zero_sign}" for role in ("a", "b")
+                    for inf_sign in range(2) for zero_sign in range(2))
+        bins.update(f"{special}/product_xor/{a_sign}/{b_sign}" for a_sign in range(2) for b_sign in range(2))
         bins.update(f"sticky_sign/{fmt}/{opposite}" for opposite in range(2))
         for kind, max_gap, first_loss in (("c", 25, 2), ("product", 26, 5 if fmt == 0 else 11)):
             bins.update(f"alignment/{fmt}/{kind}/{gap}/0" for gap in range(25))
@@ -294,7 +325,7 @@ def report(seeds):
             lines.append(f"| {test} | {seed} | {indexed.get((test, seed), absent)} |")
     lines += ["", "## Assertions", "", "| ID | Antecedents | Passes | Failures | Canceled | Status |",
               "|---|---:|---:|---:|---:|---|"]
-    for number in range(1, 18):
+    for number in range(1, ASSERTION_COUNT + 1):
         label = f"A{number:02}"
         opportunities = assertions[label, "attempts"]
         failures = assertions[label, "failures"]
@@ -321,7 +352,7 @@ def report(seeds):
     else:
         lines.append(f"- No merged RTL coverage summary available. {absent}.")
     lines += ["- Internal arithmetic bins describe golden predictions. RTL checks use visible results.",
-              "- See the plan for structural sign-off limitations and reset at completion.", "",
+              "- See the plan for structural sign-off limitations.", "",
               "## Bugs", ""]
     reports = sorted((ROOT / "bug_reports").glob("BUG-*.md"))
     lines.extend(f"- {file.stem}" for file in reports)
@@ -359,7 +390,8 @@ def regression(seeds, wave, verbose, code=False):
 def selfcheck():
     if not build():
         return False
-    outcomes = [simulate(CHECKER_CASE.get(fault, "T06"), 1, fault=fault) for fault in range(1, 18)]
+    outcomes = [simulate(CHECKER_CASE.get(fault, "T06"), 1, fault=fault)
+                for fault in range(1, ASSERTION_COUNT + 1)]
     outcomes.extend(simulate("T06", 1, fault=fault) for fault in range(101, 105))
     return all(outcomes)
 

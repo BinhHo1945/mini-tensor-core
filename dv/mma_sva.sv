@@ -13,12 +13,14 @@ module mma_sva #(
     input logic [1:0] rd_addr,
     input logic [1023:0] wr_data, rd_data
 );
-    int attempts [1:17] = '{default:0};
-    int failures [1:17] = '{default:0};
-    int canceled [1:17] = '{default:0};
+    localparam int ASSERTION_COUNT = 18;
+    int attempts [1:ASSERTION_COUNT] = '{default:0};
+    int failures [1:ASSERTION_COUNT] = '{default:0};
+    int canceled [1:ASSERTION_COUNT] = '{default:0};
     int edge_index = 0;
     int accepted_edge = -100;
     int aborted_edge = -100;
+    int completion_reset_edge = -100;
     logic released;
     logic [1023:0] known_data [0:3];
     bit [3:0] known_c;
@@ -49,6 +51,9 @@ module mma_sva #(
         if (!rst_n) begin
             if (expected_busy)
                 aborted_edge <= edge_index;
+            // E36 is idle for register retention even though reset cancels done.
+            if (expected_done)
+                completion_reset_edge <= edge_index;
             accepted_edge <= -100;
             released <= 1'b0;
             accepted_on_done <= 1'b0;
@@ -142,6 +147,7 @@ module mma_sva #(
         if (accepted && !released) attempts[15]++;
         if (!rst_n) attempts[16]++;
         if (rst_n) attempts[17]++;
+        if (!rst_n && edge_index == completion_reset_edge) attempts[18]++;
     end
 
     // Sample reset between rising edges to catch a synchronous-only status clear.
@@ -221,17 +227,21 @@ module mma_sva #(
     // Disallow unknown status outside reset.
     A17: assert property (@(posedge clk) rst_n |-> !$isunknown({busy, done}))
         else fail_assertion(17, "TIM-001 TIM-002 known status");
+    // Reset before the E36 sample must suppress the completion pulse.
+    A18: assert property (@(posedge clk)
+        !rst_n && edge_index == completion_reset_edge |-> (busy === 1'b0 && done === 1'b0))
+        else fail_assertion(18, "RST-008 TIM-002 completion reset");
 
     // Export opportunities and failures for regression and checker self-test.
     task automatic report(input int report_fd);
-        for (int id = 1; id <= 17; id++)
+        for (int id = 1; id <= ASSERTION_COUNT; id++)
             $fdisplay(report_fd, "%0d %0d %0d %0d", id, attempts[id], failures[id], canceled[id]);
     endtask
 
     // Return total assertion failures to the testbench exit check.
     function automatic int failure_count();
         int count = 0;
-        for (int id = 1; id <= 17; id++)
+        for (int id = 1; id <= ASSERTION_COUNT; id++)
             count += failures[id];
         return count;
     endfunction
