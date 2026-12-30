@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.8] - 2026-12-29
+
+### Changed
+
+- README reports MMA-SPEC 1.1 and the current verification results.
+
 ## [0.1.7] - 2026-12-29
 
 ### Added

@@ -1,6 +1,6 @@
 # mini-tensor-core
 
-Warp-level FP16/BF16 matrix multiply-accumulate (MMA) unit in synthesizable SystemVerilog, with a bit-exact verification environment. The behavior is defined by the frozen specification MMA-SPEC 1.0.
+Warp-level FP16/BF16 matrix multiply-accumulate (MMA) unit in synthesizable SystemVerilog, with a bit-exact verification environment. The behavior is defined by the frozen specification MMA-SPEC 1.1.
 
 ## Operation
 
@@ -47,8 +47,8 @@ A Python golden model produces the stimulus and expected values. A SystemVerilog
 | Item | Result |
 |---|---|
 | Regression (12 tests, 39 runs) | All pass |
-| Mandatory functional coverage | 6769 / 6769 |
-| RTL code coverage | 99.82 % |
+| Mandatory functional coverage | 6844 / 6844 |
+| RTL code coverage | 99.95 % |
 
 The per-test, assertion and coverage details are in the DV sign-off summary.
 
