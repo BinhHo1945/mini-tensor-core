@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Document ID | MMA-SPEC |
-| Version | 1.0 |
+| Version | 1.1 |
 | Date | 2026-12-29 |
 | Status | FROZEN |
 | Audience | RTL design engineer, design verification (DV) engineer |
@@ -11,6 +11,7 @@
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-29 | Initial frozen specification. |
+| 1.1 | 2026-12-29 | A reset in the completion cycle is a reset while idle (RST-002, RST-008, TIM-002). |
 
 Any change requires a version bump and a new history row.
 
@@ -193,7 +194,7 @@ L is 36 for `done` after an accepted start and 1 for read data.
 | Code | Requirement |
 |---|---|
 | TIM-001 | `busy` shall be 1 in cycles 1..35 and 0 in cycle 36. |
-| TIM-002 | `done` shall be 1 in cycle 36 and only in that cycle of the operation. |
+| TIM-002 | `done` shall be 1 in cycle 36 and only in that cycle of the operation. If `rst_n = 0` in cycle 36, RST-001 applies and `done` shall be 0. |
 | TIM-003 | `cfg_bf16` shall be sampled only at the edge of an accepted start. |
 | TIM-004 | `start` while `busy = 1` shall be ignored. |
 | TIM-005 | A `start` sampled in a `done` cycle shall be accepted. That cycle is cycle 0 of the new operation. |
@@ -216,7 +217,7 @@ L is 36 for `done` after an accepted start and 1 for read data.
 | E36 | 460 ns | `busy=0`, `done=1` | `done` falls |
 | E37 | 470 ns | `done=0` | - |
 
-For SVA: an accepted start implies `##36 done` when no reset occurs in between.
+For SVA: an accepted start implies `##36 done` when `rst_n = 1` in cycles 1 to 36.
 
 ### 6.4 Start in the `done` cycle
 
@@ -243,12 +244,13 @@ There is no invalid configuration and no error output. Ignored requests are defi
 | Code | Requirement |
 |---|---|
 | RST-001 | While `rst_n = 0`, `busy` and `done` shall be 0 and `start` shall be ignored. |
-| RST-002 | A reset during an operation shall abort it. No `done` shall be issued for it. |
+| RST-002 | An operation is in progress in cycles 1 to 35. A reset in any of these cycles shall abort it. No `done` shall be issued for it. |
 | RST-003 | After an abort, the content of all registers is undefined. The host shall reload them. |
 | RST-004 | A reset while idle shall keep the register content. |
 | RST-005 | The first rising edge with `rst_n = 1` may accept a start. |
 | RST-006 | The host shall not assert `wr_en` while `rst_n = 0`. |
 | RST-007 | `rd_data` is undefined if `rst_n = 0` at the request edge or at the response edge. Verification shall not check it. |
+| RST-008 | A reset with `rst_n = 1` in cycle 35 and `rst_n = 0` first in cycle 36 is a reset while idle. `done` shall be 0, and every register shall keep its content, with C holding D. |
 
 | Cycle | `rst_n` | `busy` | `done` | Note |
 |---|---|---|---|---|
@@ -318,7 +320,7 @@ Walk-through of A.7 with `+0.5`: `E = 24` (from `c`). `T_c = 2^24`, `T_0 = 1`, `
 | Function | FUNC-001 to FUNC-005 |
 | Numerics | NUM-001 to NUM-014 |
 | Timing | TIM-001 to TIM-011 |
-| Reset | RST-001 to RST-007 |
+| Reset | RST-001 to RST-008 |
 | Observability | OBS-001 to OBS-006 |
 | Constraints | CON-001 to CON-005 |
 
