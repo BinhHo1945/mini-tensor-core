@@ -288,7 +288,7 @@ def report(seeds):
              " mandatory bins. These witnesses require passing DUT checks.", "",
              "## Regression", "", "| Test | Seed | Result |", "|---|---:|---|"]
     indexed = {(row["test"], row["seed"]): row["status"] for row in results}
-    absent = "Blocked by missing rtl/rtl.f" if not RTL.is_file() else "Pending"
+    absent = "Blocked by missing RTL file list" if not RTL.is_file() else "Pending"
     for test in TESTS:
         for seed in range(1, (seeds if test in RANDOM_TESTS else 1) + 1):
             lines.append(f"| {test} | {seed} | {indexed.get((test, seed), absent)} |")
@@ -310,21 +310,21 @@ def report(seeds):
         lines.append(f"| {group} | {covered_groups[group]} | {total} |")
     lines += ["", "Every uncovered entry lacks a passing observation. Exclusions are in the verification plan.",
               "", "<details><summary>Uncovered mandatory bins</summary>", ""]
-    lines.extend(f"- `{key}`" for key in sorted(holes))
+    lines.extend(f"- `{' › '.join(key.split('/'))}`" for key in sorted(holes))
     lines += ["", "</details>", "", "## RTL code coverage and known limitations", ""]
     if COVERAGE_REPORT.is_file():
         code = json.loads(COVERAGE_REPORT.read_text(encoding="utf-8"))
-        lines += [f"Questa merged {code['runs']} passing UCDB files scoped to `/tb_top/dut`.",
+        lines += [f"Questa merged code coverage from {code['runs']} passing runs of the DUT.",
                   "", "| Metric | Coverage |", "|---|---:|"]
         lines += [f"| {metric} | {value} |" for metric, value in code["metrics"].items()]
         lines.append("")
     else:
         lines.append(f"- No merged RTL coverage summary available. {absent}.")
     lines += ["- Internal arithmetic bins describe golden predictions. RTL checks use visible results.",
-              "- See the plan for structural sign-off limitations and the reset/completion boundary.", "",
+              "- See the plan for structural sign-off limitations and reset at completion.", "",
               "## Bugs", ""]
     reports = sorted((ROOT / "bug_reports").glob("BUG-*.md"))
-    lines.extend(f"- {file.name}" for file in reports)
+    lines.extend(f"- {file.stem}" for file in reports)
     if not reports:
         lines.append("No local bug reports.")
     RESULT.parent.mkdir(parents=True, exist_ok=True)

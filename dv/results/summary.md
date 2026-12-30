@@ -133,7 +133,7 @@ Every uncovered entry lacks a passing observation. Exclusions are in the verific
 
 ## RTL code coverage and known limitations
 
-Questa merged 39 passing UCDB files scoped to `/tb_top/dut`.
+Questa merged code coverage from 39 passing runs of the DUT.
 
 | Metric | Coverage |
 |---|---:|
@@ -146,7 +146,7 @@ Questa merged 39 passing UCDB files scoped to `/tb_top/dut`.
 | Toggles | 99.47% |
 
 - Internal arithmetic bins describe golden predictions. RTL checks use visible results.
-- See the plan for structural sign-off limitations and the reset/completion boundary.
+- See the plan for structural sign-off limitations and reset at completion.
 
 ## Bugs
 

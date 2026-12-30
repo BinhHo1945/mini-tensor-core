@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.5] - 2026-12-29
+
+### Fixed
+
+- Omit filesystem and DUT hierarchy paths from the generated DV summary.
+
 ## [0.1.4] - 2026-12-29
 
 ### Added
