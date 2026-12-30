@@ -4,10 +4,10 @@
 |---|---|
 | Revision | 1.1 |
 | Date | 2026-12-29 |
-| Specification | [MMA-SPEC 1.0, frozen](SPEC.md) |
+| Specification | MMA-SPEC 1.0, frozen |
 | Configuration | One unparameterized `mma_top` |
 
-The keywords **shall**, **shall not**, **should**, and **may** have the meanings defined in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
+The keywords **shall**, **shall not**, **should**, and **may** have the meanings defined in RFC 2119.
 
 | Revision | Date | Change |
 |---|---|---|
@@ -22,7 +22,7 @@ The keywords **shall**, **shall not**, **should**, and **may** have the meanings
 | Scope | Verification shall exercise the 16 × 8 × 16 tile, both input formats, and FP32 C/D through the top-level ports. |
 | Normative reference | MMA-SPEC sections 3 through 10 and Appendix A define expected behavior. Use the PTX reference in section 1.5 for fragment context only. |
 | Template | Use the SystemVerilog template from the project hardware documentation. Apply the local exceptions for `tb_top`, seeded random-lite stimulus, and black-box SVA. |
-| Planning references | Use testpoints, separately identified coverage items, and sign-off criteria. [OpenTitan Testplanner](https://opentitan.org/book/util/dvsim/doc/testplanner.html), [UART DV plan](https://opentitan.org/book/hw/ip/uart/dv/index.html), [AES DV plan](https://opentitan.org/book/hw/ip/aes/dv/index.html) |
+| Planning references | Use testpoints, separately identified coverage items, and sign-off criteria. OpenTitan Testplanner, UART DV plan, AES DV plan |
 | Exclusions | Other shapes and formats, exception flags, backpressure, queueing, and soft abort are outside the interface. Section 4.1 is informative. |
 
 ## 2. DUT and verification environment
